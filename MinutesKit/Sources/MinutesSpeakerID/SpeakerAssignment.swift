@@ -31,6 +31,12 @@ public enum SpeakerAssignment {
 
     /// Finds a person by email (when given) or display name, or creates one.
     /// `email` must already be cleaned (lowercased, no `mailto:`).
+    ///
+    /// A person found by email whose name Minutes only made up from that
+    /// address (a calendar invitee without a display name: "Synergy" for
+    /// `synergy@…`) takes the confirmed `displayName` instead, so the speaker
+    /// is labelled with the name the user gave, now and in later meetings. A
+    /// real name already on the person is kept.
     public static func resolvePerson(store: MinutesStore, displayName: String, email: String?) throws -> Person {
         let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let email = email?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
@@ -39,7 +45,13 @@ public enum SpeakerAssignment {
             email.isEmpty ? person.displayName.lowercased() == name.lowercased()
                 : person.emails.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == email }
         }
-        if let existing { return existing }
+        if var existing {
+            if let confirmed = PersonNames.upgrade(existing, to: name, email: email.isEmpty ? nil : email) {
+                existing.displayName = confirmed
+                try store.savePerson(existing)
+            }
+            return existing
+        }
         let person = Person(displayName: name, emails: email.isEmpty ? [] : [email])
         try store.savePerson(person)
         return person

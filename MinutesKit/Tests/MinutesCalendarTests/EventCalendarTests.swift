@@ -100,6 +100,26 @@ extension EventCalendarTests {
         #expect(participant.responseStatus == "tentative")
     }
 
+    @Test("Binding upgrades a name made up from the address, and keeps a real one")
+    func bindingUpgradesPlaceholderNames() throws {
+        let store = try MinutesStore(dbPath: ":memory:")
+        try store.saveMeeting(Meeting(id: "m", title: "Fixture"))
+        func bind(_ name: String?) throws {
+            let attendees = CalendarParticipantMapper.map([CalendarParticipant(name: name, url: "mailto:casey.q@example.test", isCurrentUser: false)])
+            _ = try CalendarMeetingBinder.bind(meetingId: "m", event: CalendarMeetingEvent(eventIdentifier: "e", calendarIdentifier: "work", title: "Fixture",
+                start: now, end: now.addingTimeInterval(1800), attendees: attendees), store: store)
+        }
+        try bind(nil)
+        #expect(store.listPeople().map(\.displayName) == ["Casey Q"])
+        try bind("Casey Fixture")
+        #expect(store.listPeople().map(\.displayName) == ["Casey Fixture"])
+        #expect(store.listMeetingAttendees(meetingId: "m").first?.name == "Casey Fixture")
+        // An invite with only the address again neither renames the person nor records the placeholder.
+        try bind(nil)
+        #expect(store.listPeople().map(\.displayName) == ["Casey Fixture"])
+        #expect(store.listMeetingAttendees(meetingId: "m").first?.name == "Casey Fixture")
+    }
+
     @Test("Calendar binding retains RSVP through a database reopen without asserting attendance")
     func rsvpSurvivesBindingAndReload() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("minutes-rsvp-" + UUID().uuidString)

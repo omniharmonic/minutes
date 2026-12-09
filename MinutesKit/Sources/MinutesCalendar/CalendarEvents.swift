@@ -139,10 +139,16 @@ public enum CalendarMeetingBinder {
                 var person = existing ?? Person(id: "calendar-" + SHA256.hash(data: Data(email.utf8)).map { String(format: "%02x", $0) }.joined(),
                     displayName: attendee.displayName, isMe: attendee.isCurrentUser, emails: [email])
                 person.isMe = person.isMe || attendee.isCurrentUser
+                // A name made up from the address gives way to a real one, in
+                // either direction: the invite names a placeholder person, or
+                // the person is already named and the invite only has the address.
+                if let named = PersonNames.upgrade(person, to: attendee.displayName, email: email) { person.displayName = named }
+                let inviteeName = PersonNames.isPlaceholder(attendee.displayName, emails: [email])
+                    && !PersonNames.isPlaceholder(person.displayName, emails: person.emails + [email]) ? person.displayName : attendee.displayName
                 try store.savePerson(person)
                 people.append(person)
                 invitees.append(MeetingAttendee(meetingId: meetingId, personId: person.id, email: email,
-                    name: attendee.displayName, isOrganizer: attendee.isOrganizer, responseStatus: attendee.responseStatus))
+                    name: inviteeName, isOrganizer: attendee.isOrganizer, responseStatus: attendee.responseStatus))
             }
             try store.saveMeeting(meeting)
             try store.replaceMeetingAttendees(meetingId: meetingId, attendees: invitees)

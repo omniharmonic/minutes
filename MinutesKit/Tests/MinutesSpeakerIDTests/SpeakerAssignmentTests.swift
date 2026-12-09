@@ -44,6 +44,37 @@ struct SpeakerAssignmentTests {
         #expect(store.listPeople().count == 2)
     }
 
+    @Test("A confirmed name replaces a name made up from the address, never a real one")
+    func confirmedNameReplacesEmailName() throws {
+        let store = try fixture()
+        // A calendar invitee with no display name became "Ana" (from ana@example.com).
+        try store.savePerson(Person(id: "p-ana", displayName: "Ana", emails: ["ana@example.com"]))
+        let outcome = try SpeakerAssignment.assign(store: store, meetingID: "m", clusterID: "c1", displayName: "Ana Fixture", email: "ana@example.com", learn: false)
+        #expect(outcome.person.id == "p-ana")
+        #expect(outcome.person.displayName == "Ana Fixture")
+        #expect(store.getPerson(id: "p-ana")?.displayName == "Ana Fixture")
+        #expect(store.listSpeakerClusters(meetingId: "m").first { $0.id == "c1" }?.label == "Ana Fixture")
+        #expect(store.listUtterances(meetingId: "m").filter { $0.clusterId == "c1" }.allSatisfy { $0.speakerName == "Ana Fixture" })
+        #expect(store.listPeople().count == 1)
+
+        // A placeholder answer does not undo it, and a real name is never overwritten.
+        _ = try SpeakerAssignment.assign(store: store, meetingID: "m", clusterID: "c2", displayName: "Ana", email: "ana@example.com", learn: false)
+        #expect(store.getPerson(id: "p-ana")?.displayName == "Ana Fixture")
+        _ = try SpeakerAssignment.assign(store: store, meetingID: "m", clusterID: "c2", displayName: "Someone Else", email: "ana@example.com", learn: false)
+        #expect(store.getPerson(id: "p-ana")?.displayName == "Ana Fixture")
+    }
+
+    @Test("The address itself and generic invitee names are placeholders too")
+    func addressAndGenericNamesArePlaceholders() throws {
+        let store = try fixture()
+        try store.savePerson(Person(id: "p-raw", displayName: "dana.q@example.com", emails: ["dana.q@example.com"]))
+        try store.savePerson(Person(id: "p-generic", displayName: "Invitee", emails: ["x7@example.com"]))
+        _ = try SpeakerAssignment.assign(store: store, meetingID: "m", clusterID: "c1", displayName: "Dana Quill", email: "dana.q@example.com", learn: false)
+        _ = try SpeakerAssignment.assign(store: store, meetingID: "m", clusterID: "c2", displayName: "Xi Seven", email: "x7@example.com", learn: false)
+        #expect(store.getPerson(id: "p-raw")?.displayName == "Dana Quill")
+        #expect(store.getPerson(id: "p-generic")?.displayName == "Xi Seven")
+    }
+
     @Test("learn remembers a normalized voice; an ineligible cluster changes nothing")
     func learning() throws {
         let store = try fixture()
