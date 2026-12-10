@@ -53,6 +53,9 @@ EOF
 gh release create "$TAG" "$WORK/$ASSET" "$WORK/Minutes.zip" --repo "$REPO" --title "Minutes $VERSION ($BUILD_NUMBER)" --notes "$NOTES"
 # The feed goes live only after the download exists.
 git -C "$WORK/repo" add appcast.xml
-git -C "$WORK/repo" commit -q -m "Minutes $VERSION ($BUILD_NUMBER)"
+# GitHub refuses a push that would publish a private address: commit as the account's noreply identity.
+LOGIN="$(gh api user --jq .login)"; USER_ID="$(gh api user --jq .id)"
+git -C "$WORK/repo" -c user.name="$LOGIN" -c user.email="$USER_ID+$LOGIN@users.noreply.github.com" \
+    commit -q -m "Minutes $VERSION ($BUILD_NUMBER)"
 git -C "$WORK/repo" push -q
 echo "Published $TAG: https://github.com/$REPO/releases/tag/$TAG"
