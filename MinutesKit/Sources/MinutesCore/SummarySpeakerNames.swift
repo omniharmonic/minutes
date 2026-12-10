@@ -35,9 +35,16 @@ public enum SummarySpeakerNames {
         let rewritten = rewrite(object, usable)
         guard let output = try? JSONSerialization.data(withJSONObject: rewritten),
               let updated = try? JSONDecoder().decode(MeetingSummary.self, from: output),
-              let before = try? JSONEncoder().encode(summary), let after = try? JSONEncoder().encode(updated),
+              let before = try? stable.encode(summary), let after = try? stable.encode(updated),
               before != after else { return nil }
         return updated
+    }
+
+    /// Key order is not fixed in a plain encoding, so an unchanged summary could compare as changed.
+    private static var stable: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return encoder
     }
 
     static func replace(_ text: String, _ renames: [String: String]) -> String {
